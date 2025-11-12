@@ -1,0 +1,53 @@
+# --- Version control and local artifacts ---
+.git
+.gitignore
+README.md
+
+# --- Python caches ---
+**/__pycache__/
+**/*.pyc
+**/*.pyo
+**/*.pyd
+**/.mypy_cache/
+**/.pytest_cache/
+**/.ruff_cache/
+**/.tox/
+**/.coverage
+
+# --- Virtual environments ---
+.venv/
+venv/
+env/
+ENV/
+
+# --- OS / Editor files ---
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# --- Docker intermediate / build outputs ---
+**/dist/
+**/build/
+**/*.egg-info/
+**/pip-wheel-metadata/
+
+# --- Logs ---
+**/logs/
+**/*.log
+
+# --- Large data or tmp ---
+**/tmp/
+**/data/
+**/notebooks/
+**/checkpoints/
+**/outputs/
+**/artifacts/
+
+# --- Explicitly KEEP core source dirs (ensure they’re sent to build context) ---
+!services/
+!tools/
+!docker-compose.yml
+!Makefile
+!requirements.txt
+!*.env

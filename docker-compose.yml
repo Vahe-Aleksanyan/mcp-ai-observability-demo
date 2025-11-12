@@ -1,0 +1,50 @@
+version: "3.9"
+
+x-env-common: &env_common
+  SERVICE_VERSION: "v0.1.0"
+  APP_ENV: "dev"
+
+services:
+  auth:
+    build:
+      context: .
+      dockerfile: services/auth/Dockerfile
+    environment:
+      <<: *env_common
+      SERVICE_NAME: "auth"
+      SERVICE_PORT: 8001
+    ports: ["8001:8001"]
+
+  billing:
+    build:
+      context: .
+      dockerfile: services/billing/Dockerfile
+    environment:
+      <<: *env_common
+      SERVICE_NAME: "billing"
+      SERVICE_PORT: 8002
+    ports: ["8002:8002"]
+
+  inventory:
+    build:
+      context: .
+      dockerfile: services/inventory/Dockerfile
+    environment:
+      <<: *env_common
+      SERVICE_NAME: "inventory"
+      SERVICE_PORT: 8003
+    ports: ["8003:8003"]
+
+  traffic:
+    build:
+      context: .
+      dockerfile: tools/traffic_gen/Dockerfile
+    environment:
+      TARGETS: |
+        http://auth:8001/login
+        http://billing:8002/charge
+        http://inventory:8003/stock
+    depends_on:
+      - auth
+      - billing
+      - inventory
