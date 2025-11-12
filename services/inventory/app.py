@@ -3,34 +3,38 @@ import random
 import time
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
+
 from services.common.logging_setup import logger, bind_request
 from services.common.metrics import REQUESTS, LATENCY, metrics_endpoint, Timer
-
+from services.common.otel_setup import init_otel_logging, emit_log  # <-- OTel
 
 SERVICE = os.getenv("SERVICE_NAME", "inventory")
 PORT = int(os.getenv("SERVICE_PORT", 8003))
+ENV = os.getenv("APP_ENV", "dev")                 # <-- OTel
+VERSION = os.getenv("SERVICE_VERSION", "v0.1.0")  # <-- OTel
+
+# Initialize OTel (logs -> OTLP gRPC -> Collector -> Loki)
+init_otel_logging(service_name=SERVICE, service_version=VERSION, environment=ENV)
 
 app = FastAPI(title=f"{SERVICE} service")
 
 STOCK = {"widget": 1000, "gadget": 500, "sprocket": 1200}
 
-
 @app.get("/health")
 async def health():
     return {"ok": True, "service": SERVICE}
-
 
 @app.get("/metrics")
 async def metrics():
     return metrics_endpoint()
 
-
 @app.get("/stock")
 async def stock(request: Request, item: str = "widget"):
+    trace_id = request.headers.get("X-Trace-Id")  # <-- capture for correlation
     bound = bind_request(
         logger,
         route="/stock",
-        trace_id=request.headers.get("X-Trace-Id"),
+        trace_id=trace_id,
     )
 
     delay = random.uniform(0.005, 0.08)
@@ -39,22 +43,29 @@ async def stock(request: Request, item: str = "widget"):
 
     if random.random() < 0.05:
         REQUESTS.labels(service=SERVICE, route="/stock", code="500").inc()
-        bound.error(
-            "db read failure",
-            attrs={"latency_ms": int(delay * 1000), "item": item},
-        )
+        payload = {
+            "latency_ms": int(delay * 1000),
+            "item": item,
+            "route": "/stock",
+            "trace_id": trace_id,
+        }
+        bound.error("db read failure", attrs=payload)
+        emit_log("ERROR", "db read failure", attributes=payload)  # <-- OTel
         return JSONResponse(status_code=500, content={"ok": False})
 
     qty = STOCK.get(item, 0)
     REQUESTS.labels(service=SERVICE, route="/stock", code="200").inc()
-    bound.info(
-        "stock ok",
-        attrs={"latency_ms": int(delay * 1000), "item": item, "qty": qty},
-    )
+    payload = {
+        "latency_ms": int(delay * 1000),
+        "item": item,
+        "qty": qty,
+        "route": "/stock",
+        "trace_id": trace_id,
+    }
+    bound.info("stock ok", attrs=payload)
+    emit_log("INFO", "stock ok", attributes=payload)             # <-- OTel
     return {"ok": True, "item": item, "qty": qty}
-
 
 if __name__ == "__main__":
     import uvicorn
-
     uvicorn.run(app, host="0.0.0.0", port=PORT)

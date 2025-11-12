@@ -1,0 +1,36 @@
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+      http:
+        endpoint: 0.0.0.0:4318
+
+processors:
+  batch:
+
+  # optional: attach resource attrs to each record if missing
+  resource:
+    attributes:
+      - key: service.namespace
+        value: mcp-demo
+        action: upsert
+      - key: telemetry.sdk.language
+        value: python
+        action: upsert
+
+exporters:
+  # Loki exporter requires the contrib build
+  loki:
+    endpoint: http://loki:3100/loki/api/v1/push
+
+  # handy for local debugging (prints to collector logs)
+  debug:
+    verbosity: detailed
+
+service:
+  pipelines:
+    logs:
+      receivers: [otlp]
+      processors: [resource, batch]
+      exporters: [loki, debug]
