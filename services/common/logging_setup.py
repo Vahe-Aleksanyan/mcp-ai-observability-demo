@@ -76,6 +76,7 @@ def trace_context(trace_id: Optional[str]) -> str:
         trace_id = str(uuid.uuid4())
     return f"[trace_id={trace_id}]"
 
+
 def bind_request(logger, route: str, trace_id: Optional[str]):
     return logger.bind(
         service=SERVICE_NAME,

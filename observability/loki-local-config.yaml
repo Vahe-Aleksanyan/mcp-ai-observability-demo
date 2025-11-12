@@ -1,0 +1,50 @@
+auth_enabled: false
+
+server:
+  http_listen_port: 3100
+
+common:
+  replication_factor: 1
+  path_prefix: /loki
+
+storage_config:
+  filesystem:
+    directory: /loki/chunks
+
+schema_config:
+  configs:
+    - from: 2020-01-01
+      store: boltdb-shipper
+      object_store: filesystem
+      schema: v13
+      index:
+        prefix: index_
+        period: 24h
+
+ruler:
+  alertmanager_url: http://localhost:9093
+
+query_range:
+  parallelise_shardable_queries: true
+
+# Use memberlist for ring state (single-node mode)
+memberlist:
+  join_members: []
+  bind_port: 7946
+  advertise_port: 7946
+
+# Configure ingester to use memberlist for ring
+ingester:
+  lifecycler:
+    ring:
+      kvstore:
+        store: memberlist
+    address: 127.0.0.1
+    port: 9095
+    id: ingester-1
+
+# Configure distributor to use memberlist
+distributor:
+  ring:
+    kvstore:
+      store: memberlist
