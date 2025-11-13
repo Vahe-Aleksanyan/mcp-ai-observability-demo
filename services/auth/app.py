@@ -6,6 +6,7 @@ from prometheus_client import Counter
 from services.common.logging_setup import logger, bind_request
 from services.common.metrics import REQUESTS, LATENCY, metrics_endpoint, Timer
 from services.common.otel_setup import init_otel_logging, emit_log
+from services.common.otel_tracing import init_tracer, instrument_fastapi, current_trace_id_hex
 
 SERVICE = os.getenv("SERVICE_NAME", "auth")
 PORT = int(os.getenv("SERVICE_PORT", 8001))
@@ -15,7 +16,13 @@ VERSION = os.getenv("SERVICE_VERSION", "v0.1.0")
 # --- OTel logs to collector -> Loki
 init_otel_logging(service_name=SERVICE, service_version=VERSION, environment=ENV)
 
+# --- OTel tracing to collector -> Tempo
+init_tracer(service_name=SERVICE, service_version=VERSION, environment=ENV)
+
 app = FastAPI(title=f"{SERVICE} service")
+
+# --- Instrument FastAPI for automatic tracing
+instrument_fastapi(app)
 
 AUTH_FAILURES = Counter("auth_failures_total", "Auth failures", labelnames=("reason",))
 
@@ -29,7 +36,8 @@ async def metrics():
 
 @app.post("/login")
 async def login(request: Request):
-    trace_id = request.headers.get("X-Trace-Id")
+    # Get trace ID from OpenTelemetry context
+    trace_id = current_trace_id_hex()
     bound = bind_request(logger, route="/login", trace_id=trace_id)
 
     delay = random.uniform(0.01, 0.2)
