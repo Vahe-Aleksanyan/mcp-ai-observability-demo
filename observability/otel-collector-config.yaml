@@ -24,6 +24,12 @@ exporters:
   loki:
     endpoint: http://loki:3100/loki/api/v1/push
 
+  # OTLP exporter to Tempo
+  otlp:
+    endpoint: tempo:4317
+    tls:
+      insecure: true
+
   # handy for local debugging (prints to collector logs)
   debug:
     verbosity: detailed
@@ -34,3 +40,8 @@ service:
       receivers: [otlp]
       processors: [resource, batch]
       exporters: [loki, debug]
+
+    traces:
+      receivers: [otlp]
+      processors: [resource, batch]
+      exporters: [otlp]

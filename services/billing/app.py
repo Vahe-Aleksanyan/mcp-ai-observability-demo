@@ -7,17 +7,24 @@ from prometheus_client import Counter
 
 from services.common.logging_setup import logger, bind_request
 from services.common.metrics import REQUESTS, LATENCY, metrics_endpoint, Timer
-from services.common.otel_setup import init_otel_logging, emit_log  # <-- NEW
+from services.common.otel_setup import init_otel_logging, emit_log
+from services.common.otel_tracing import init_tracer, instrument_fastapi, current_trace_id_hex
 
 SERVICE = os.getenv("SERVICE_NAME", "billing")
 PORT = int(os.getenv("SERVICE_PORT", 8002))
-ENV = os.getenv("APP_ENV", "dev")                   # <-- NEW
-VERSION = os.getenv("SERVICE_VERSION", "v0.1.0")   # <-- NEW
+ENV = os.getenv("APP_ENV", "dev")
+VERSION = os.getenv("SERVICE_VERSION", "v0.1.0")
 
-# Initialize OpenTelemetry log exporter (to OTEL Collector -> Loki)  <-- NEW
+# Initialize OpenTelemetry log exporter (to OTEL Collector -> Loki)
 init_otel_logging(service_name=SERVICE, service_version=VERSION, environment=ENV)
 
+# Initialize OpenTelemetry tracing (to OTEL Collector -> Tempo)
+init_tracer(service_name=SERVICE, service_version=VERSION, environment=ENV)
+
 app = FastAPI(title=f"{SERVICE} service")
+
+# Instrument FastAPI for automatic tracing
+instrument_fastapi(app)
 
 PAYMENT_ERRORS = Counter(
     "billing_payment_errors_total",
@@ -35,8 +42,8 @@ async def metrics():
 
 @app.post("/charge")
 async def charge(request: Request):
-    # capture trace id from incoming header so logs correlate across services
-    trace_id = request.headers.get("X-Trace-Id")            # <-- NEW
+    # Get trace ID from OpenTelemetry context
+    trace_id = current_trace_id_hex()
     bound = bind_request(
         logger,
         route="/charge",
