@@ -102,6 +102,17 @@ services:
     ports:
       - "3000:3000"
     depends_on: [loki, prometheus, tempo]
+  mcp_tool:
+    build:
+      context: .
+      dockerfile: agent/mcp_tool/Dockerfile
+    environment:
+      LOKI_URL: http://loki:3100
+      MCP_TAIL_QUERY: '{job=~".+"}'
+    ports:
+      - "8080:8080"
+    depends_on:
+      - loki
 
 volumes:
   tempo-data:
