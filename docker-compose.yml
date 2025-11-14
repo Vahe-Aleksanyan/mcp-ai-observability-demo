@@ -113,6 +113,16 @@ services:
       - "8080:8080"
     depends_on:
       - loki
+  incident_agent:
+    build:
+      context: .
+      dockerfile: agent/incident_agent/Dockerfile
+    environment:
+      MCP_STREAM_URL: "http://mcp_tool:8080/stream/errors"
+    ports:
+      - "8090:8090"
+    depends_on:
+      - mcp_tool
 
 volumes:
   tempo-data:
