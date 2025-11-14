@@ -32,7 +32,19 @@
           "datasource": {"type": "prometheus", "uid": "Prometheus"}
         }
       ],
-      "options": {"legend": {"displayMode": "list", "placement": "bottom"}}
+      "options": {"legend": {"displayMode": "list", "placement": "bottom"}},
+      "fieldConfig": {
+        "defaults": {
+          "links": [
+            {
+              "title": "View logs for this service",
+              "url": "/explore?schemaVersion=1&panes=%5B%7B%22datasource%22:%22Loki%22,%22queries%22:%5B%7B%22query%22:%22%7Bservice%3D%5C%22${__series.name}%5C%22%7D%22%7D%5D%7D%5D",
+              "targetBlank": false
+            }
+          ]
+        },
+        "overrides": []
+      }
     },
     {
       "type": "timeseries",
@@ -45,7 +57,19 @@
           "refId": "A",
           "datasource": {"type": "prometheus", "uid": "Prometheus"}
         }
-      ]
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "links": [
+            {
+              "title": "View logs for this service",
+              "url": "/explore?schemaVersion=1&panes=%5B%7B%22datasource%22:%22Loki%22,%22queries%22:%5B%7B%22query%22:%22%7Bservice%3D%5C%22${__series.name}%5C%22%7D%22%7D%5D%7D%5D",
+              "targetBlank": false
+            }
+          ]
+        },
+        "overrides": []
+      }
     },
     {
       "type": "timeseries",
@@ -58,7 +82,19 @@
           "refId": "A",
           "datasource": {"type": "prometheus", "uid": "Prometheus"}
         }
-      ]
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "links": [
+            {
+              "title": "View logs for this service+route",
+              "url": "/explore?schemaVersion=1&panes=%5B%7B%22datasource%22:%22Loki%22,%22queries%22:%5B%7B%22query%22:%22%7Bservice%3D%5C%22${__series.name:raw}%5C%22%7D%20%7C%3D%20%5C%22${__field.name}%5C%22%22%7D%5D%7D%5D",
+              "targetBlank": false
+            }
+          ]
+        },
+        "overrides": []
+      }
     }
   ],
   "refresh": "5s",
