@@ -15,6 +15,13 @@ datasources:
     access: proxy
     url: http://loki:3100
     editable: true
+    jsonData:
+      derivedFields:
+        # Take the log label/field "trace_id" and make it a clickable link to Tempo
+        - name: trace
+          matcherRegex: 'trace_id=(?P<trace>[a-f0-9]{32})|^(?P<trace2>[a-f0-9]{32})$'
+          url: '$${__url.path}/d/tempo/tempo?orgId=1&var-trace_id=${__value.raw}'
+          datasourceUid: Tempo
 
   - name: Tempo
     uid: Tempo
