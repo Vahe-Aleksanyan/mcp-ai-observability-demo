@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import asyncio
 import json
 import os
@@ -9,7 +11,7 @@ from typing import Deque, Dict, List, Optional, AsyncIterator, Set, Any, Tuple
 import httpx
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
 
 # URLS
 MCP_STREAM_URL = os.getenv(
@@ -35,6 +37,46 @@ THRESH_HIGH = 15     # >= 15 in last 5m
 THRESH_CRITICAL = 40 # >= 40 in last 5m
 
 app = FastAPI(title="Incident Agent — heuristic incident candidates")
+
+EVAL_FILE_PATH = os.getenv("RCA_EVAL_FILE", "/data/rca_evals.jsonl")
+
+
+def _append_eval_record(rec: RCAEvalRecord) -> None:
+    """Append an evaluation record to the JSONL file."""
+    try:
+        os.makedirs(os.path.dirname(EVAL_FILE_PATH), exist_ok=True)
+        with open(EVAL_FILE_PATH, "a", encoding="utf-8") as f:
+            # Use json.dumps to ensure proper encoding handling
+            f.write(json.dumps(rec.model_dump(), ensure_ascii=False) + "\n")
+    except Exception as e:
+        print(f"Error writing eval record: {e}", flush=True)
+        raise
+
+
+def _read_all_eval_records() -> List[RCAEvalRecord]:
+    """Read all evaluation records from the JSONL file."""
+    records: List[RCAEvalRecord] = []
+    if not os.path.exists(EVAL_FILE_PATH):
+        return records
+    try:
+        with open(EVAL_FILE_PATH, "r", encoding="utf-8") as f:
+            for line_num, line in enumerate(f, 1):
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    obj = json.loads(line)
+                    records.append(RCAEvalRecord(**obj))
+                except json.JSONDecodeError as e:
+                    print(f"Error parsing eval record at line {line_num}: {e}", flush=True)
+                    continue
+                except Exception as e:
+                    print(f"Error processing eval record at line {line_num}: {e}", flush=True)
+                    continue
+    except Exception as e:
+        print(f"Error reading eval records file: {e}", flush=True)
+    return records
+
 
 @dataclass
 class IncidentStats:
@@ -87,6 +129,35 @@ class RCAResult(BaseModel):
     remediation_steps: List[str]
     confidence: float
     raw_explanation: str
+
+
+class RCAEvalInput(BaseModel):
+    signature: str
+    rca_id: Optional[str] = None  # reserved for future use
+    helpfulness: int  # 1–5
+    correctness: int  # 1–5
+    notes: Optional[str] = None
+    
+    @field_validator('helpfulness', 'correctness')
+    @classmethod
+    def validate_rating(cls, v: int) -> int:
+        """Validate helpfulness and correctness are in range 1-5."""
+        if v < 1 or v > 5:
+            raise ValueError("Rating must be between 1 and 5")
+        return v
+
+
+class RCAEvalRecord(BaseModel):
+    timestamp: float
+    signature: str
+    severity: str
+    service: str
+    route: str
+    helpfulness: int
+    correctness: int
+    notes: Optional[str]
+    incident_snapshot: Dict[str, Any]
+    rca_snapshot: Dict[str, Any]
 
 
 
@@ -526,6 +597,87 @@ async def incident_rca(signature: str):
             "incident": incident.to_dict(),
             "num_logs_used": len(logs),
             "rca": rca.model_dump(),
+        }
+    )
+
+
+@app.post("/incidents/{signature}/rca_eval")
+async def rca_eval(signature: str, payload: RCAEvalInput):
+    """
+    Store human feedback about an RCA: helpfulness + correctness (1–5) + optional notes.
+    This lets you later analyze how good your incident explanations are.
+    """
+    # Validate that signature in payload matches URL path
+    if payload.signature != signature:
+        return JSONResponse(
+            status_code=400,
+            content={"error": f"Signature mismatch: URL has '{signature}' but payload has '{payload.signature}'"},
+        )
+    
+    # 1) Find current incident
+    async with _get_state_lock():
+        incident = _incidents.get(signature)
+
+    if incident is None:
+        return JSONResponse(
+            status_code=404,
+            content={"error": f"incident with signature '{signature}' not found"},
+        )
+
+    # 2) Recompute RCA once more to snapshot what you evaluate
+    logs = await fetch_related_logs(incident, max_records=50)
+    rca = await build_rca_result(incident, logs)
+
+    # 3) Build evaluation record
+    now = _now()
+    rec = RCAEvalRecord(
+        timestamp=now,
+        signature=signature,
+        severity=incident.severity,
+        service=incident.service,
+        route=incident.route,
+        helpfulness=payload.helpfulness,
+        correctness=payload.correctness,
+        notes=payload.notes,
+        incident_snapshot=incident.to_dict(),
+        rca_snapshot=rca.model_dump(),
+    )
+
+    _append_eval_record(rec)
+
+    return JSONResponse(
+        content={
+            "ok": True,
+            "saved_at": now,
+            "record": rec.model_dump(),
+        }
+    )
+
+
+
+@app.get("/eval/rca")
+async def list_rca_evals():
+    """
+    Return all stored RCA evaluations, plus simple aggregate stats.
+    """
+    records = _read_all_eval_records()
+    if not records:
+        return JSONResponse(content={
+            "count": 0,
+            "avg_helpfulness": None,
+            "avg_correctness": None,
+            "items": []
+        })
+
+    avg_help = sum(r.helpfulness for r in records) / len(records)
+    avg_corr = sum(r.correctness for r in records) / len(records)
+
+    return JSONResponse(
+        content={
+            "count": len(records),
+            "avg_helpfulness": avg_help,
+            "avg_correctness": avg_corr,
+            "items": [r.model_dump() for r in records],
         }
     )
 
