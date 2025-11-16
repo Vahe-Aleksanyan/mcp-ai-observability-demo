@@ -7,7 +7,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 COPY agent/incident_agent/requirements.txt /app/requirements.txt
 RUN pip install --no-cache-dir -r /app/requirements.txt
 
-COPY agent/incident_agent/app.py /app/app.py
+COPY agent/incident_agent/*.py /app/
 
 EXPOSE 8090
 CMD ["python", "-m", "uvicorn", "app:app", "--host", "0.0.0.0", "--port", "8090"]
