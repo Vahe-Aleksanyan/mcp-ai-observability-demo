@@ -119,6 +119,8 @@ services:
       dockerfile: agent/incident_agent/Dockerfile
     environment:
       MCP_STREAM_URL: "http://mcp_tool:8080/stream/errors"
+      OPENAI_API_KEY: ${OPENAI_API_KEY}
+      LLM_MODEL: ${LLM_MODEL}
     ports:
       - "8090:8090"
     depends_on:
